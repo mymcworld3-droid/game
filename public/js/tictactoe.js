@@ -10,22 +10,6 @@
 
     let gameState = { board: Array(9).fill(null), turn: '', symbols: {}, isGameOver: false, winner: null };
 
-    // 取得動態生成的按鈕
-    setTimeout(() => {
-        document.getElementById('btn-tictactoe').addEventListener('click', () => {
-            socket.emit('join_game', 'tictactoe');
-            gameWindow.style.display = 'flex';
-            gameContent.innerHTML = '<h3>連線中，尋找對手...</h3>';
-        });
-    }, 100);
-
-    socket.on('waiting_for_opponent', () => {
-        // 確保目前是在我們的遊戲畫面
-        if(gameWindow.style.display === 'flex' && gameContent.innerHTML.includes('連線中')) {
-            gameContent.innerHTML = '<h3>等待對手加入...</h3>';
-        }
-    });
-
     socket.on('game_start', (data) => {
         if (data.game !== 'tictactoe') return;
         currentRoomId = data.roomId;
@@ -41,7 +25,7 @@
     });
 
     socket.on('spectate_start', (data) => {
-        if (!data.state.symbols || Object.values(data.state.symbols)[0] !== 'O') return; // 防呆：確認是 O/X 遊戲
+        if (data.game !== 'tictactoe' || !data.state || !data.state.symbols) return;
         currentRoomId = data.roomId;
         gameState = data.state.board ? data.state : { board: Array(9).fill(null), turn: '', symbols: {}, isGameOver: false, winner: null };
         mySymbol = null;
@@ -63,7 +47,7 @@
     function renderBoard() {
         gameContent.innerHTML = `
             <h3>圈圈叉叉對戰</h3>
-            <h4 id="turn-display" style="margin-bottom: 20px; font-size: 1.2rem; transition: color 0.3s;"></h4>
+            <h4 id="turn-display" role="status" aria-live="polite" style="margin-bottom: 20px; font-size: 1.2rem; transition: color 0.3s;"></h4>
             <div class="board" id="tictactoe-board">
                 ${Array(9).fill(0).map((_, i) => `<div class="cell tictactoe-cell" data-index="${i}"></div>`).join('')}
             </div>
@@ -90,6 +74,7 @@
     }
 
     socket.on('game_action', (data) => {
+        if (!currentRoomId || gameWindow.style.display !== 'flex') return;
         if (data.action === 'tictactoe_move') {
             const idx = data.payload.index;
             const mark = gameState.symbols[data.sender];
@@ -164,3 +149,4 @@
     // 監聽來自 lobby 的全域離開事件，清空自身狀態
     window.addEventListener('game_left', () => { currentRoomId = null; isMyTurn = false; });
 })();
+

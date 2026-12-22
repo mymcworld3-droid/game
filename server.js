@@ -114,7 +114,10 @@ io.on('connection', (socket) => {
     // ==========================================
 
     socket.on('join_game', (gameName) => {
-        if (!players[socket.id]) return;
+        const player = players[socket.id];
+        if (!player || player.status !== 'idle' || !availableGames.some(game => game.id === gameName)) {
+            return socket.emit('game_error', '目前無法加入這個遊戲，請返回大廳再試。');
+        }
         
         let joined = false;
         for (const roomId in rooms) {
@@ -160,7 +163,9 @@ io.on('connection', (socket) => {
     });
 
     socket.on('join_specific', (targetId) => {
-        if (!players[socket.id] || !players[targetId]) return;
+        if (!players[socket.id] || players[socket.id].status !== 'idle' || !players[targetId] || targetId === socket.id) {
+            return socket.emit('game_error', '該玩家目前無法加入，請重新選擇。');
+        }
         
         const targetRoomId = players[targetId].roomId;
         const room = rooms[targetRoomId];
@@ -184,6 +189,8 @@ io.on('connection', (socket) => {
                 state: {} 
             });
             io.emit('update_player_list', players);
+        } else {
+            socket.emit('game_error', '該棋局已開始或結束，請重新選擇。');
         }
     });
 
@@ -204,13 +211,16 @@ io.on('connection', (socket) => {
     });
 
     socket.on('spectate', (targetSocketId) => {
-        if (!players[socket.id] || !players[targetSocketId]) return;
+        if (!players[socket.id] || players[socket.id].status !== 'idle' || !players[targetSocketId] || targetSocketId === socket.id) {
+            return socket.emit('game_error', '該玩家目前無法觀戰，請重新選擇。');
+        }
         
         const targetRoomId = players[targetSocketId].roomId;
         const room = rooms[targetRoomId];
-        if (targetRoomId && room && room.players.length === 2) {
+        if (targetRoomId && room && room.players.length === 2 && room.state.symbols) {
             room.spectators.push(socket.id);
             players[socket.id].status = 'spectating';
+            players[socket.id].game = room.game;
             players[socket.id].roomId = targetRoomId;
             socket.join(targetRoomId);
             
@@ -220,6 +230,8 @@ io.on('connection', (socket) => {
                 state: room.state 
             });
             io.emit('update_player_list', players);
+        } else {
+            socket.emit('game_error', '棋局尚未準備完成或已結束，請稍後再試。');
         }
     });
 
@@ -246,6 +258,7 @@ io.on('connection', (socket) => {
                 rooms[roomId].spectators = rooms[roomId].spectators.filter(id => id !== socket.id);
                 players[socket.id].status = 'idle';
                 players[socket.id].roomId = null;
+                players[socket.id].game = null;
                 socket.leave(roomId);
             }
         } else {
@@ -288,3 +301,4 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
     console.log(`伺服器運行於 port ${PORT}`);
 });
+

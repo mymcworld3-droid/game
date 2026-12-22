@@ -46,15 +46,6 @@
     `;
     document.head.appendChild(style);
 
-    // 綁定大廳按鈕
-    setTimeout(() => {
-        document.getElementById('btn-gomoku').addEventListener('click', () => {
-            socket.emit('join_game', 'gomoku');
-            gameWindow.style.display = 'flex';
-            gameContent.innerHTML = '<h3>連線中，尋找對手...</h3>';
-        });
-    }, 100);
-
     socket.on('game_start', (data) => {
         if (data.game !== 'gomoku') return;
         currentRoomId = data.roomId;
@@ -71,7 +62,7 @@
     });
 
     socket.on('spectate_start', (data) => {
-        if (!data.state.symbols || !Object.values(data.state.symbols).includes('B')) return; // 防呆：確認是黑白棋遊戲
+        if (data.game !== 'gomoku' || !data.state || !data.state.symbols) return;
         currentRoomId = data.roomId;
         gameState = data.state.board ? data.state : { board: Array(225).fill(null), turn: '', symbols: {}, isGameOver: false, winner: null };
         mySymbol = null;
@@ -95,7 +86,7 @@
 
         gameContent.innerHTML = `
             <h3>五子棋對戰</h3>
-            <h4 id="gomoku-turn-display" style="margin-bottom: 15px; font-size: 1.1rem; transition: color 0.3s;"></h4>
+            <h4 id="gomoku-turn-display" role="status" aria-live="polite" style="margin-bottom: 15px; font-size: 1.1rem; transition: color 0.3s;"></h4>
             <div class="gomoku-board" id="gomoku-board">${cellsHTML}</div>
             <div id="gomoku-actions-container" style="margin-top: 20px; display: none;">
                 <button id="gomoku-restart-btn" style="background: linear-gradient(90deg, #4ade80, #3b82f6);">再來一次</button>
@@ -126,6 +117,7 @@
     }
 
     socket.on('game_action', (data) => {
+        if (!currentRoomId || gameWindow.style.display !== 'flex') return;
         if (data.action === 'gomoku_move') {
             const idx = parseInt(data.payload.index);
             const mark = gameState.symbols[data.sender];
@@ -220,3 +212,4 @@
 
     window.addEventListener('game_left', () => { currentRoomId = null; isMyTurn = false; });
 })();
+
