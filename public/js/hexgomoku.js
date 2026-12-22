@@ -14,6 +14,7 @@
     let panX_cqw = 0;
     let panY_cqw = 0;
     let currentScale = 1;
+    let resizeObserver = null;
 
     const style = document.createElement('style');
     style.innerHTML = `
@@ -95,12 +96,6 @@
     `;
     document.head.appendChild(style);
 
-    socket.on('waiting_for_opponent', () => {
-        if(gameWindow.style.display === 'flex' && gameContent.innerHTML.includes('連線中')) {
-            gameContent.innerHTML = '<h3>等待對手加入...</h3>';
-        }
-    });
-
     socket.on('game_start', (data) => {
         if (data.game !== 'hexgomoku') return;
         currentRoomId = data.roomId;
@@ -118,7 +113,7 @@
     });
 
     socket.on('spectate_start', (data) => {
-        if (data.game !== 'hexgomoku' && (!data.state.symbols || !Object.values(data.state.symbols).includes('R'))) return; 
+        if (data.game !== 'hexgomoku' || !data.state || !data.state.symbols) return;
         currentRoomId = data.roomId;
         gameState = data.state.board ? data.state : { board: {}, turn: '', symbols: {}, isGameOver: false, winner: null };
         mySymbol = null;
@@ -148,7 +143,10 @@
         const el = document.getElementById('hex-transform');
         if(!el) return;
         el.style.transition = smooth ? 'transform 0.3s cubic-bezier(0.25, 1, 0.5, 1)' : 'none';
-        el.style.transform = `scale(${currentScale}) translate(${panX_cqw}cqw, ${panY_cqw}cqw)`;
+        const viewport = document.getElementById('hex-viewport');
+        const width = viewport?.clientWidth || 360;
+        const baseScale = Math.max(0.9, Math.min(2.5, 42 / (width * Math.sqrt(3) * 0.035)));
+        el.style.transform = `scale(${currentScale * baseScale}) translate(${panX_cqw}cqw, ${panY_cqw}cqw)`;
     }
 
     // 鏡頭自動追蹤指定座標
@@ -190,16 +188,16 @@
 
         gameContent.innerHTML = `
             <h3 style="margin-bottom: 2cqw;">六邊形五子棋</h3>
-            <h4 id="hex-turn-display" style="margin-bottom: 3cqw; font-size: 3.5cqw; transition: color 0.3s;"></h4>
+            <h4 id="hex-turn-display" role="status" aria-live="polite" style="margin-bottom: 3cqw; font-size: 3.5cqw; transition: color 0.3s;"></h4>
             
             <div class="hex-viewport" id="hex-viewport">
                 <div id="hex-transform">
                     ${cellsHTML}
                 </div>
                 <div class="zoom-controls">
-                    <button class="zoom-btn" id="btn-zoom-in">+</button>
-                    <button class="zoom-btn" id="btn-zoom-out">-</button>
-                    <button class="zoom-btn" id="btn-zoom-center">⌖</button>
+                    <button class="zoom-btn" id="btn-zoom-in" aria-label="放大棋盤">+</button>
+                    <button class="zoom-btn" id="btn-zoom-out" aria-label="縮小棋盤">-</button>
+                    <button class="zoom-btn" id="btn-zoom-center" aria-label="置中棋盤">⌖</button>
                 </div>
             </div>
             
@@ -212,6 +210,11 @@
 
         // 🔥 綁定滑鼠滾輪縮放
         const viewport = document.getElementById('hex-viewport');
+        if (resizeObserver) resizeObserver.disconnect();
+        if ('ResizeObserver' in window) {
+            resizeObserver = new ResizeObserver(() => updateTransform(false));
+            resizeObserver.observe(viewport);
+        }
         viewport.addEventListener('wheel', e => {
             e.preventDefault();
             const zoomDelta = e.deltaY > 0 ? -0.1 : 0.1;
@@ -301,6 +304,7 @@
     }
 
     socket.on('game_action', (data) => {
+        if (!currentRoomId || gameWindow.style.display !== 'flex') return;
         if (data.action === 'hex_move') {
             const { q, r } = data.payload;
             const mark = gameState.symbols[data.sender];
@@ -395,5 +399,6 @@
         }
     }
 
-    window.addEventListener('game_left', () => { currentRoomId = null; isMyTurn = false; });
+    window.addEventListener('game_left', () => { currentRoomId = null; isMyTurn = false; if (resizeObserver) resizeObserver.disconnect(); });
 })();
+

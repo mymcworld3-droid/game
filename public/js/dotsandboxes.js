@@ -51,14 +51,6 @@
     `;
     document.head.appendChild(style);
 
-    // 🔥 補上等待對手的事件 (之前缺失了導致畫面卡在連線中)
-    socket.on('waiting_for_opponent', () => {
-        // 確保目前是在我們的遊戲畫面
-        if(gameWindow.style.display === 'flex' && gameContent.innerHTML.includes('連線中')) {
-            gameContent.innerHTML = '<h3>等待對手加入...</h3>';
-        }
-    });
-
     socket.on('game_start', (data) => {
         if (data.game !== 'dotsandboxes') return;
         currentRoomId = data.roomId;
@@ -80,7 +72,7 @@
     });
 
     socket.on('spectate_start', (data) => {
-        if (!data.state.symbols || !Object.values(data.state.symbols).includes('P1')) return; 
+        if (data.game !== 'dotsandboxes' || !data.state || !data.state.symbols) return;
         currentRoomId = data.roomId;
         gameState = data.state.scores ? data.state : {
             hLines: Array(20).fill(null), vLines: Array(20).fill(null), boxes: Array(16).fill(null),
@@ -125,7 +117,7 @@
                 <span class="dab-score-p1" id="dab-score-p1">紅方: ${gameState.scores.P1}</span>
                 <span class="dab-score-p2" id="dab-score-p2">藍方: ${gameState.scores.P2}</span>
             </div>
-            <h4 id="dab-turn-display" style="margin-bottom: 4cqw; font-size: 3.5cqw; transition: color 0.3s;"></h4>
+            <h4 id="dab-turn-display" role="status" aria-live="polite" style="margin-bottom: 4cqw; font-size: 3.5cqw; transition: color 0.3s;"></h4>
             
             <div class="dab-board" id="dab-board">${boardHTML}</div>
             
@@ -156,6 +148,7 @@
     }
 
     socket.on('game_action', (data) => {
+        if (!currentRoomId || gameWindow.style.display !== 'flex') return;
         if (data.action === 'dab_move') {
             const { type, index } = data.payload;
             const mark = gameState.symbols[data.sender];
@@ -277,3 +270,4 @@
 
     window.addEventListener('game_left', () => { currentRoomId = null; isMyTurn = false; });
 })();
+
